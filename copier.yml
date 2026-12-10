@@ -50,3 +50,5 @@ _preserve_symlinks: true
 
 _exclude:
   - "{% if not include_app_telemetry %}{{ fastapi_app_name }}/app/telemetry/**{% endif %}"
+  - "{% if not include_app_telemetry %}{{ fastapi_app_name }}/tests/test_otel.py{% endif %}"
+  - "{% if not include_app_telemetry %}{{ fastapi_app_name }}/tests/test_logging.py{% endif %}"
