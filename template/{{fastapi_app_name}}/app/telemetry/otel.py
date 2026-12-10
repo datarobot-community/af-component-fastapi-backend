@@ -271,9 +271,12 @@ class OTel:
         requests_logger.addFilter(otlp_filter)
 
         # Apply to opentelemetry SDK export loggers.
-        # Names must match __name__ in the SDK modules. The batch log and span
-        # processors log failed exports from the shared BatchProcessor
-        # (opentelemetry.sdk._shared_internal); metrics use their _internal path.
+        # Names must match __name__ in the SDK modules. The shared BatchProcessor
+        # behind the batch log and span processors (opentelemetry.sdk._shared_internal)
+        # logs there only when an exporter raises; metrics use their _internal path.
+        # The OTLP HTTP exporters catch connection failures themselves and log them
+        # on their own opentelemetry.exporter.otlp.proto.http.* loggers without
+        # exc_info, so this filter doesn't cover collector-down errors.
         for sdk_logger_name in (
             "opentelemetry.sdk._shared_internal",
             "opentelemetry.sdk.logs._internal.export",
