@@ -120,4 +120,6 @@ def test_configure_logging_injects_the_trace_context_into_log_records(
             "test.logger", logging.INFO, __file__, 1, "hello", (), None
         )
 
-    assert record.otelTraceID == trace.format_trace_id(span.get_span_context().trace_id)
+    assert getattr(record, "otelTraceID", None) == trace.format_trace_id(
+        span.get_span_context().trace_id
+    )
