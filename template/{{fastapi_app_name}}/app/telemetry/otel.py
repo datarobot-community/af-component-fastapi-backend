@@ -43,6 +43,7 @@ from opentelemetry import context, metrics, trace
 from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.instrumentation.logging import LoggingInstrumentor
 from opentelemetry.instrumentation.logging.handler import LoggingHandler
 from opentelemetry.logs import set_logger_provider
 from opentelemetry.sdk.logs import LoggerProvider
@@ -80,11 +81,6 @@ try:
     from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
 except ImportError:
     HTTPXClientInstrumentor = None  # type: ignore[assignment, misc]
-
-try:
-    from opentelemetry.instrumentation.logging import LoggingInstrumentor
-except ImportError:
-    LoggingInstrumentor = None  # type: ignore[assignment, misc]
 
 try:
     from opentelemetry.instrumentation.sqlalchemy import SQLAlchemyInstrumentor
@@ -275,9 +271,11 @@ class OTel:
         requests_logger.addFilter(otlp_filter)
 
         # Apply to opentelemetry SDK export loggers.
-        # Names must match __name__ in the SDK modules: metrics and logs use
-        # the _internal path; traces use the public path.
+        # Names must match __name__ in the SDK modules. The batch log and span
+        # processors log failed exports from the shared BatchProcessor
+        # (opentelemetry.sdk._shared_internal); metrics use their _internal path.
         for sdk_logger_name in (
+            "opentelemetry.sdk._shared_internal",
             "opentelemetry.sdk.logs._internal.export",
             "opentelemetry.sdk.trace.export",
             "opentelemetry.sdk.metrics._internal.export",
@@ -417,16 +415,16 @@ class OTel:
         # Since instrumentation 0.67 the injection is opt-in (inject_trace_context), and
         # instrument() would attach its own root LoggingHandler, without our level or
         # redacting formatter, exporting every record twice. We attach our own below.
-        if LoggingInstrumentor is not None:
-            LoggingInstrumentor().instrument(  # type: ignore[no-untyped-call]
-                enable_log_auto_instrumentation=False,
-                inject_trace_context=True,
-            )
+        LoggingInstrumentor().instrument(  # type: ignore[no-untyped-call]
+            enable_log_auto_instrumentation=False,
+            inject_trace_context=True,
+        )
 
         # Attach to root logger so every logger in the process exports via propagation,
         # regardless of how it was created (logging.getLogger() vs otel.get_logger()).
-        # The instrumentation-logging LoggingHandler guards against re-entrant emits
-        # (e.g. the exporter logging while a record is being exported).
+        # The instrumentation-logging LoggingHandler drops re-entrant emits (e.g. the
+        # SDK logging "queue full" while a record is being emitted) and reports each
+        # one on stderr through its own non-propagating internal logger.
         root_handler = LoggingHandler(
             level=logging.INFO, logger_provider=logger_provider
         )

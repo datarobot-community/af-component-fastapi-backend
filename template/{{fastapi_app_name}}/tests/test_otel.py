@@ -82,6 +82,10 @@ def isolated_otel_logging(
         instrumentor.uninstrument()
     yield
     instrumentor.uninstrument()
+    if was_instrumented:
+        instrumentor.instrument(
+            enable_log_auto_instrumentation=False, inject_trace_context=True
+        )
     for handler in root.handlers[:]:
         if handler not in handlers:
             root.removeHandler(handler)
